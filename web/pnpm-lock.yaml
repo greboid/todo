@@ -34,7 +34,7 @@ importers:
         specifier: ^5.36.0
         version: 5.36.0
       vite:
-        specifier: ^8.4.0
+        specifier: ^8.4.1
         version: 8.4.1
       vitest:
         specifier: ^5.1.2
