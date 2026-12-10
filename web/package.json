@@ -16,7 +16,7 @@
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "jsdom": "^31.0.1",
     "playwright": "^1.65.2",
-    "svelte": "^5.60.0",
+    "svelte": "^5.60.1",
     "swagger-ui-dist": "^5.36.0",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
