@@ -28,7 +28,7 @@ importers:
         specifier: ^1.65.2
         version: 1.65.2
       svelte:
-        specifier: ^5.60.1
+        specifier: ^5.60.2
         version: 5.60.2
       swagger-ui-dist:
         specifier: ^5.36.0
