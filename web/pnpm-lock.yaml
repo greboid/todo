@@ -22,7 +22,7 @@ importers:
         specifier: ^7.3.3
         version: 7.3.3(svelte@5.60.2)(vite@8.4.2)
       jsdom:
-        specifier: ^31.1.0
+        specifier: ^31.2.0
         version: 31.3.0
       playwright:
         specifier: ^1.66.0
