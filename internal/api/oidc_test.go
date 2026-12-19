@@ -2,12 +2,14 @@ package api
 
 import (
 	"context"
+	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -76,6 +78,26 @@ func (p *fakeProvider) sign(claims map[string]any) string {
 		p.t.Fatal(err)
 	}
 	return oidctest.SignIDToken(p.key, "test-key", "RS256", string(body))
+}
+
+// oidctest can't set the typ header.
+func (p *fakeProvider) signTyped(typ string, claims map[string]any) string {
+	p.t.Helper()
+	header, err := json.Marshal(map[string]string{"alg": "RS256", "kid": "test-key", "typ": typ})
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	body, err := json.Marshal(claims)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	signed := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(body)
+	sum := sha256.Sum256([]byte(signed))
+	sig, err := rsa.SignPKCS1v15(rand.Reader, p.key, crypto.SHA256, sum[:])
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	return signed + "." + base64.RawURLEncoding.EncodeToString(sig)
 }
 
 // accessToken returns an access token for aud, valid for an hour.
@@ -403,6 +425,56 @@ func TestOIDCBearerTokens(t *testing.T) {
 	}
 }
 
+func TestOIDCBearerTokensWithoutAudience(t *testing.T) {
+	p := newFakeProvider(t)
+	auth, err := NewOIDC(context.Background(), OIDCConfig{
+		Issuer:       p.issuer,
+		ClientID:     testClientID,
+		ClientSecret: testClientSecret,
+		SessionKey:   "session-key",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	site := testSite(New(nil, "").WithOIDC(auth))
+
+	tests := []struct {
+		name   string
+		typ    string
+		claims map[string]any
+		want   int
+	}{
+		{"at+jwt header", "at+jwt", nil, 200},
+		{"application/at+jwt header", "application/at+jwt", nil, 200},
+		{"keycloak access token", "JWT", map[string]any{"typ": "Bearer"}, 200},
+		{"scope claim", "JWT", map[string]any{"scope": "openid"}, 200},
+		{"scp list", "JWT", map[string]any{"scp": []string{"openid"}}, 200},
+		{"access token with nonce", "JWT", map[string]any{"scope": "openid", "nonce": "n"}, 200},
+		{"id token", "JWT", map[string]any{"nonce": "n"}, 401},
+		{"unmarked token", "JWT", nil, 401},
+		{"keycloak id token", "JWT", map[string]any{"typ": "ID", "scope": "openid"}, 401},
+		{"empty scope", "JWT", map[string]any{"scope": ""}, 401},
+		{"empty scp", "JWT", map[string]any{"scp": []string{}}, 401},
+		{"wrong audience", "at+jwt", map[string]any{"aud": "other-client", "scope": "openid"}, 401},
+		{"empty audience", "at+jwt", map[string]any{"aud": ""}, 401},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			claims := map[string]any{
+				"iss": p.issuer,
+				"sub": "chris",
+				"aud": testClientID,
+				"exp": time.Now().Add(time.Hour).Unix(),
+			}
+			maps.Copy(claims, tt.claims)
+			b := &browser{t: t, site: site, cookies: map[string]*http.Cookie{}}
+			if rec := b.get("/api/todos", "Authorization", "Bearer "+p.signTyped(tt.typ, claims)); rec.Code != tt.want {
+				t.Errorf("status = %d, want %d", rec.Code, tt.want)
+			}
+		})
+	}
+}
+
 func TestOIDCPageLoadNeverMintsWithoutLogin(t *testing.T) {
 	p := newFakeProvider(t)
 	// Even with an API key configured, which on its own mints a session for
@@ -451,7 +523,6 @@ func TestNewOIDCRequiresSettings(t *testing.T) {
 		"client id":     func(c *OIDCConfig) { c.ClientID = "" },
 		"client secret": func(c *OIDCConfig) { c.ClientSecret = "" },
 		"session key":   func(c *OIDCConfig) { c.SessionKey = "" },
-		"audience":      func(c *OIDCConfig) { c.Audience = "" },
 	} {
 		cfg := full
 		mutate(&cfg)
@@ -461,6 +532,10 @@ func TestNewOIDCRequiresSettings(t *testing.T) {
 	}
 	if _, err := NewOIDC(context.Background(), full); err != nil {
 		t.Errorf("full config: %v", err)
+	}
+	full.Audience = ""
+	if _, err := NewOIDC(context.Background(), full); err != nil {
+		t.Errorf("no audience: %v", err)
 	}
 }
 

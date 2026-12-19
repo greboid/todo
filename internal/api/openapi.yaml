@@ -685,8 +685,11 @@ components:
         (when `-api-key` is set) or, when OIDC is configured, a JWT access
         token from the `-oidc-issuer` provider: signed with one of the
         issuer's published keys, unexpired, and with `-oidc-audience` in its
-        `aud` claim (e.g. the instance's URL, `https://todo.example.com`). When both are configured, either is
-        accepted.
+        `aud` claim (e.g. the instance's URL, `https://todo.example.com`). Without
+        `-oidc-audience`, `aud` must contain the client ID and the token must
+        be marked as an access token (an `at+jwt` type header, a `typ` claim of
+        `Bearer`, or a `scope` or `scp` claim). When both an API key and OIDC
+        are configured, either is accepted.
 
   schemas:
     Error:

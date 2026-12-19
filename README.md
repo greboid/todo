@@ -163,7 +163,7 @@ command-line argument wins when both are given:
 | `-oidc-client-id` | `TODO_OIDC_CLIENT_ID` | _(empty)_ | OIDC client ID, used for browser logins |
 | `-oidc-client-secret` | `TODO_OIDC_CLIENT_SECRET` | _(empty)_ | OIDC client secret, used for browser logins |
 | `-oidc-session-key` | `TODO_OIDC_SESSION_KEY` | _(empty)_ | Secret that signs browser session cookies when OIDC is on; changing it logs every browser out |
-| `-oidc-audience` | `TODO_OIDC_AUDIENCE` | _(empty)_ | Audience API access tokens must carry in their `aud` claim, e.g. the instance's URL |
+| `-oidc-audience` | `TODO_OIDC_AUDIENCE` | _(empty)_ | Audience API access tokens must carry in their `aud` claim, e.g. the instance's URL; empty means the client ID (see [Authentication](#authentication)) |
 | `-default-due` | `TODO_DEFAULT_DUE` | _(empty)_ | Default due/repeating schedule for new todos without one of their own, in the quick-add date grammar (e.g. `"tomorrow"`, `"every monday"`, `"in 3 days"`); empty means no due date |
 
 An invalid `-default-due` value prevents startup. When set, the value is
@@ -187,8 +187,8 @@ or together:
   load the UI, so this protects the API from other clients but not the UI
   itself from anyone who can load the page.
 - **OpenID Connect** (`-oidc-issuer`, `-oidc-client-id`,
-  `-oidc-client-secret`, `-oidc-session-key` and `-oidc-audience`, all
-  required): browsers log
+  `-oidc-client-secret` and `-oidc-session-key`, all required, plus optionally
+  `-oidc-audience`): browsers log
   in at the provider (authorization code flow with PKCE) and get a session
   cookie; loading the UI without one redirects to the provider, and API
   requests without credentials get a 401. API clients send a JWT access token
@@ -197,6 +197,12 @@ or together:
   (`-oidc-audience`, e.g. the instance's URL such as
   `https://todo.example.com`). Static assets such as scripts and icons stay
   public, since they contain no data.
+
+  Without `-oidc-audience`, the `aud` claim must contain the client ID. ID
+  tokens carry that too, so the token must also be marked as an access token:
+  an `at+jwt` type header, a `typ` claim of `Bearer` (Keycloak), or a non-empty
+  `scope` or `scp` claim. If your provider's access tokens have none of these,
+  set `-oidc-audience`.
 
 When both are configured, a bearer token is accepted if it matches either the
 API key or is a valid access token.

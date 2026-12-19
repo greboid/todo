@@ -42,6 +42,7 @@ type OIDCConfig struct {
 	// stable keeps sessions valid across restarts; changing it ends them.
 	SessionKey string
 	// Audience is the value access tokens must carry in their aud claim.
+	// Empty means the client ID.
 	Audience string
 }
 
@@ -52,19 +53,26 @@ type OIDC struct {
 	idVerifier *oidc.IDTokenVerifier
 	atVerifier *oidc.IDTokenVerifier
 	audience   string
-	sessKey    []byte
-	flowKey    []byte
+	// ID tokens also carry the client ID as aud, so falling back to it needs
+	// a token type check.
+	checkType bool
+	sessKey   []byte
+	flowKey   []byte
 }
 
 // NewOIDC discovers the provider's endpoints and keys from the issuer. The
 // provider must be reachable: discovery happens once, here.
 func NewOIDC(ctx context.Context, cfg OIDCConfig) (*OIDC, error) {
-	if cfg.Issuer == "" || cfg.ClientID == "" || cfg.ClientSecret == "" || cfg.SessionKey == "" || cfg.Audience == "" {
-		return nil, errors.New("issuer, client ID, client secret, session key and audience are all required")
+	if cfg.Issuer == "" || cfg.ClientID == "" || cfg.ClientSecret == "" || cfg.SessionKey == "" {
+		return nil, errors.New("issuer, client ID, client secret and session key are all required")
 	}
 	provider, err := oidc.NewProvider(ctx, cfg.Issuer)
 	if err != nil {
 		return nil, fmt.Errorf("discover provider: %w", err)
+	}
+	audience := cfg.Audience
+	if audience == "" {
+		audience = cfg.ClientID
 	}
 	return &OIDC{
 		oauth: oauth2.Config{
@@ -74,10 +82,10 @@ func NewOIDC(ctx context.Context, cfg OIDCConfig) (*OIDC, error) {
 			Scopes:       []string{oidc.ScopeOpenID},
 		},
 		idVerifier: provider.Verifier(&oidc.Config{ClientID: cfg.ClientID}),
-		// The audience is checked separately, as access tokens carry this
-		// instance's audience rather than the client ID.
+		// The audience may differ from the client ID; validAccessToken checks it.
 		atVerifier: provider.Verifier(&oidc.Config{SkipClientIDCheck: true}),
-		audience:   strings.TrimSuffix(cfg.Audience, "/"),
+		audience:   strings.TrimSuffix(audience, "/"),
+		checkType:  cfg.Audience == "",
 		sessKey:    derivedKey("todo-oidc-session-v1:", cfg.SessionKey),
 		flowKey:    derivedKey("todo-oidc-flow-v1:", cfg.SessionKey),
 	}, nil
@@ -249,8 +257,56 @@ func (h *Handler) validAccessToken(r *http.Request, token string) bool {
 	})
 	if !ok {
 		slog.Debug("bearer token rejected", "error", "audience mismatch", "audience", at.Audience, "want", h.oidc.audience)
+		return false
 	}
-	return ok
+	if h.oidc.checkType && !isAccessToken(token, at) {
+		slog.Debug("bearer token rejected", "error", "not identifiable as an access token; set an audience to skip this check")
+		return false
+	}
+	return true
+}
+
+// isAccessToken refuses unmarked tokens, as ID tokens aren't reliably
+// identifiable. The at+jwt header is RFC 9068; the typ claim is Keycloak's.
+func isAccessToken(raw string, verified *oidc.IDToken) bool {
+	rawHeader, _, _ := strings.Cut(raw, ".")
+	headerJSON, err := base64.RawURLEncoding.DecodeString(rawHeader)
+	if err != nil {
+		return false
+	}
+	var header struct {
+		Typ string `json:"typ"`
+	}
+	if json.Unmarshal(headerJSON, &header) != nil {
+		return false
+	}
+	switch strings.ToLower(header.Typ) {
+	case "at+jwt", "application/at+jwt":
+		return true
+	}
+
+	var claims struct {
+		Typ   string `json:"typ"`
+		Scope any    `json:"scope"`
+		Scp   any    `json:"scp"`
+	}
+	if verified.Claims(&claims) != nil {
+		return false
+	}
+	if claims.Typ != "" {
+		return strings.EqualFold(claims.Typ, "Bearer")
+	}
+	return hasScope(claims.Scope) || hasScope(claims.Scp)
+}
+
+func hasScope(v any) bool {
+	switch v := v.(type) {
+	case string:
+		return v != ""
+	case []any:
+		return len(v) > 0
+	}
+	return false
 }
 
 // requestOrigin is <scheme>://<host> of the request as the browser or client
