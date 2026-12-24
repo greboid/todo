@@ -334,6 +334,13 @@ func (u *UpdateTodo) UnmarshalJSON(b []byte) error {
 	return u.OptionalParent.UnmarshalJSON(b)
 }
 
+// TodoDetail is a todo with its ancestors (root first) and direct children.
+type TodoDetail struct {
+	Todo     Todo   `json:"todo"`
+	Parents  []Todo `json:"parents"`
+	Children []Todo `json:"children"`
+}
+
 // MoveTodo moves a todo to a new parent, position, and/or board.
 // If Position is nil, the item is appended to the end of its sibling group.
 // Parent embeds OptionalParent for the absent/null/value tri-state on parentId.

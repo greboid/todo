@@ -153,6 +153,21 @@ paths:
         "204": { description: Deleted. No content. }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /api/todos/{id}/detail:
+    parameters:
+      - $ref: "#/components/parameters/IdPath"
+    get:
+      tags: [Todos]
+      operationId: getTodoDetail
+      summary: Get a todo with its ancestors and direct children
+      responses:
+        "200":
+          description: The todo, its ancestors, and its direct children.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TodoDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /api/todos/{id}/move:
     parameters:
       - $ref: "#/components/parameters/IdPath"
@@ -191,8 +206,9 @@ paths:
       description: >
         Completing cascades to all descendants and, for a recurring todo,
         spawns a new incomplete instance with the due date advanced (the
-        completed original stays in place). The whole board tree is returned
-        so the client can re-sync cascaded state. Un-completing does not spawn.
+        completed original stays in place). Only the toggled todo is
+        returned; re-fetch the list to see cascaded or spawned todos.
+        Un-completing does not spawn.
       requestBody:
         required: true
         content:
@@ -200,7 +216,7 @@ paths:
             schema: { $ref: "#/components/schemas/CompleteTodo" }
       responses:
         "200":
-          description: The toggled todo plus the full board tree.
+          description: The toggled todo.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CompleteResponse" }
@@ -931,16 +947,27 @@ components:
           type: boolean
           description: "true marks complete (cascades to descendants and spawns the next recurring instance); false marks incomplete."
 
-    CompleteResponse:
+    TodoDetail:
       type: object
-      required: [todo, todos]
+      required: [todo, parents, children]
       properties:
         todo:
           $ref: "#/components/schemas/Todo"
-        todos:
+        parents:
           type: array
           items: { $ref: "#/components/schemas/Todo" }
-          description: The full board tree, so the client can re-sync cascaded state.
+          description: Ancestors, ordered from the root to the direct parent.
+        children:
+          type: array
+          items: { $ref: "#/components/schemas/Todo" }
+          description: Direct children in sibling order, including completed ones.
+
+    CompleteResponse:
+      type: object
+      required: [todo]
+      properties:
+        todo:
+          $ref: "#/components/schemas/Todo"
 
     CreateLabel:
       type: object

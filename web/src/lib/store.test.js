@@ -7,7 +7,7 @@ const apiFns = vi.hoisted(() => ({
   listLabels: vi.fn(async () => []),
   listPriorities: vi.fn(async () => []),
   listSavedSearches: vi.fn(async () => []),
-  getTodo: vi.fn(),
+  getTodoDetail: vi.fn(),
 }));
 vi.mock('./api.js', () => ({ api: apiFns }));
 
@@ -56,12 +56,12 @@ describe('server-ordered todo views', () => {
   it('preserves fetched and offline fallback order on the detail page', async () => {
     apiFns.listTodos.mockResolvedValue(todos);
     await store.load();
-    apiFns.getTodo.mockResolvedValue(todos[0]);
+    apiFns.getTodoDetail.mockResolvedValue({ todo: todos[0], parents: [], children: [todos[2], todos[3]] });
     store.openDetail(3);
     await vi.waitFor(() => expect(store.detailLoading).toBe(false));
     expect(store.detailChildren.map((t) => t.id)).toEqual([4, 2]);
 
-    apiFns.getTodo.mockRejectedValue(new TypeError('offline'));
+    apiFns.getTodoDetail.mockRejectedValue(new TypeError('offline'));
     store.openDetail(3);
     await vi.waitFor(() => expect(store.detailLoading).toBe(false));
     expect(store.detailChildren.map((t) => t.id)).toEqual([4, 2]);

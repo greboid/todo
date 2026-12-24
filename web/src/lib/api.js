@@ -69,6 +69,7 @@ export const api = {
   },
   createTodo: (data) => req('/todos', { method: 'POST', body: data }),
   getTodo: (id) => req(`/todos/${id}`),
+  getTodoDetail: (id) => req(`/todos/${id}/detail`),
   updateTodo: (id, data) => req(`/todos/${id}`, { method: 'PATCH', body: data }),
   deleteTodo: (id) => req(`/todos/${id}`, { method: 'DELETE' }),
   moveTodo: (id, data) => req(`/todos/${id}/move`, { method: 'POST', body: data }),

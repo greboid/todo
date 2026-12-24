@@ -213,3 +213,39 @@ func TestListTodosSiblingOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestCompleteTodoReturnsOnlyToggledTodo(t *testing.T) {
+	h := openTestHandler(t)
+	post := func(path, body string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w
+	}
+	for _, title := range []string{"first", "second"} {
+		if w := post("/api/todos", `{"boardId":1,"title":"`+title+`"}`); w.Code != http.StatusCreated {
+			t.Fatalf("create %s: status = %d (body %s)", title, w.Code, w.Body)
+		}
+	}
+
+	w := post("/api/todos/1/complete", `{"completed":true}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("complete: status = %d (body %s)", w.Code, w.Body)
+	}
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if len(got) != 1 {
+		t.Errorf("response has %d fields, want only todo (body %s)", len(got), w.Body)
+	}
+	var todo models.Todo
+	if err := json.Unmarshal(got["todo"], &todo); err != nil {
+		t.Fatalf("decode todo: %v", err)
+	}
+	if todo.ID != 1 || !todo.Completed {
+		t.Errorf("todo = %+v, want completed todo 1", todo)
+	}
+}

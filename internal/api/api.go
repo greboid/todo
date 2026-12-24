@@ -137,6 +137,7 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /api/todos", h.listTodos)
 	mux.HandleFunc("POST /api/todos", h.createTodo)
 	mux.HandleFunc("GET /api/todos/{id}", h.getTodo)
+	mux.HandleFunc("GET /api/todos/{id}/detail", h.getTodoDetail)
 	mux.HandleFunc("PATCH /api/todos/{id}", h.updateTodo)
 	mux.HandleFunc("DELETE /api/todos/{id}", h.deleteTodo)
 	mux.HandleFunc("POST /api/todos/{id}/move", h.moveTodo)
@@ -339,6 +340,22 @@ func (h *Handler) getTodo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, enrich(t))
 }
 
+func (h *Handler) getTodoDetail(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	detail, err := h.store.GetDetail(r.Context(), id)
+	if err != nil {
+		writeStoreErr(w, err)
+		return
+	}
+	detail.Todo = enrich(detail.Todo)
+	detail.Parents = nonNil(enrichAll(detail.Parents))
+	detail.Children = nonNil(enrichAll(detail.Children))
+	writeJSON(w, http.StatusOK, detail)
+}
+
 func (h *Handler) updateTodo(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r)
 	if !ok {
@@ -406,13 +423,7 @@ func (h *Handler) completeTodo(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, err)
 		return
 	}
-	// Return the whole tree so the client can sync cascaded descendants.
-	all, err := h.store.ListAll(r.Context(), t.BoardID)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"todo": enrich(t), "todos": nonNil(enrichAll(all))})
+	writeJSON(w, http.StatusOK, map[string]any{"todo": enrich(t)})
 }
 
 func (h *Handler) listLabels(w http.ResponseWriter, r *http.Request) {

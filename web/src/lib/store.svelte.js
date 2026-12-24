@@ -373,10 +373,9 @@ function createStore() {
     load();
   }
 
-  // Load the detail page for `id`. getTodo works regardless of the active
-  // board or filter; the unfiltered board tree supplies the parent chain and
-  // the full child set (the active list is filtered — completed children are
-  // hidden by default — so it can't answer either). Any fetch failure falls
+  // Load the detail page for `id`. The endpoint supplies the parent chain
+  // and full child set regardless of the active board or filter (the active
+  // list is filtered, so it can't). A network failure or 404 falls
   // back to the projected list, which also covers offline todos that only
   // exist locally under a temp id.
   async function fetchDetail(id) {
@@ -384,17 +383,11 @@ function createStore() {
     detailLoading = true;
     detailError = '';
     try {
-      const fetched = await api.getTodo(id);
+      const detail = await api.getTodoDetail(id);
       if (seq !== detailSeq) return;
-      detailTodo = fetched;
-      let tree = null;
-      try {
-        tree = (await api.listTodos(fetched.boardId, '', todayISO())) ?? [];
-      } catch {
-        /* offline or failed: derive what we can from the loaded list */
-      }
-      if (seq !== detailSeq) return;
-      applyDetailTree(tree ?? todos, id);
+      detailTodo = detail.todo;
+      detailParents = detail.parents;
+      detailChildren = detail.children;
     } catch (e) {
       if (seq !== detailSeq) return;
       if (e.status === undefined || e.status === 404) {
@@ -413,15 +406,6 @@ function createStore() {
     } finally {
       if (seq === detailSeq) detailLoading = false;
     }
-  }
-
-  function applyDetailTree(list, id) {
-    // Tree rows carry the same enrichment as getTodo; prefer the row so the
-    // snapshot and the hierarchy always come from one fetch.
-    const self = list.find((t) => t.id === id);
-    if (self) detailTodo = self;
-    detailChildren = list.filter((t) => t.parentId === id);
-    detailParents = parentChain(list, id);
   }
 
   function applyDetailFallback(projected) {

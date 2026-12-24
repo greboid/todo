@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -372,8 +373,7 @@ func addColumnIfMissing(ctx context.Context, db *bun.DB, table, column, decl str
 }
 
 // ListAll returns every todo on the given board with its labels attached.
-// boardID <= 0 returns todos across all boards (used by the legacy complete-cascade
-// sync path which already re-scopes on the client).
+// boardID <= 0 returns todos across all boards.
 func (d *DB) ListAll(ctx context.Context, boardID int64) ([]models.Todo, error) {
 	var ts []todo
 	q := d.db.NewSelect().Model(&ts)
@@ -647,6 +647,50 @@ func (d *DB) Get(ctx context.Context, id int64) (models.Todo, error) {
 		return models.Todo{}, err
 	}
 	return wrapped[0], nil
+}
+
+// GetDetail returns a todo with its ancestors (root first) and direct children.
+func (d *DB) GetDetail(ctx context.Context, id int64) (models.TodoDetail, error) {
+	self, err := d.Get(ctx, id)
+	if err != nil {
+		return models.TodoDetail{}, err
+	}
+	var parents []models.Todo
+	seen := map[int64]struct{}{id: {}}
+	for next := self.ParentID; next != nil; {
+		// Guards against a cyclic hierarchy.
+		if _, ok := seen[*next]; ok {
+			break
+		}
+		seen[*next] = struct{}{}
+		p, err := d.Get(ctx, *next)
+		if errors.Is(err, ErrNotFound) {
+			break
+		}
+		if err != nil {
+			return models.TodoDetail{}, err
+		}
+		parents = append(parents, p)
+		next = p.ParentID
+	}
+	slices.Reverse(parents)
+
+	var ts []todo
+	if err := d.db.NewSelect().Model(&ts).Where("parent_id = ?", id).
+		OrderExpr("position, id").Scan(ctx); err != nil {
+		return models.TodoDetail{}, err
+	}
+	children := make([]models.Todo, len(ts))
+	for i, t := range ts {
+		children[i] = t.toModel(nil)
+	}
+	if err := d.attachLabels(ctx, children); err != nil {
+		return models.TodoDetail{}, err
+	}
+	if err := d.attachPriorityColors(ctx, children); err != nil {
+		return models.TodoDetail{}, err
+	}
+	return models.TodoDetail{Todo: self, Parents: parents, Children: children}, nil
 }
 
 // SetCompleted sets the completed flag on a todo and, recursively, all of its
