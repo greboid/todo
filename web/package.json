@@ -12,10 +12,10 @@
     "e2e": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "jsdom": "^31.3.0",
-    "playwright": "^1.66.0",
+    "playwright": "^1.66.1",
     "svelte": "^5.61.1",
     "swagger-ui-dist": "^5.36.0",
     "vite": "^8.4.4",
