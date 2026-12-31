@@ -18,7 +18,7 @@
     "playwright": "^1.66.1",
     "svelte": "^5.63.0",
     "swagger-ui-dist": "^5.36.0",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
   "dependencies": {
